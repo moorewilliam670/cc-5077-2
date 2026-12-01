@@ -5,7 +5,10 @@
   "description": "广播行场信号解析：同步标记识别、行/场/有效区恢复、场配对判定与重建视频面板",
   "scripts": {
     "start": "node bin/serve.js",
-    "test": "node test/run-tests.js",
+    "test": "node test/run-tests.js && node test/layers.test.js && node test/browser-smoke.js",
+    "test:layers": "node test/layers.test.js",
+    "test:browser": "node test/browser-smoke.js",
+    "evidence": "node test/capture-evidence.js /tmp/line-recovery-old",
     "selftest": "node bin/line-recovery.js selftest",
     "gen": "node bin/line-recovery.js gen",
     "parse": "node bin/line-recovery.js parse"

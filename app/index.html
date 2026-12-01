@@ -51,6 +51,19 @@
   .stats div { display: flex; justify-content: space-between; gap: 8px; }
   .stats .k { color: var(--dim); }
   .stats .v { font-family: var(--mono); }
+  .syncstate { font-size: 12px; }
+  .syncphase { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+  .syncdot { width: 10px; height: 10px; border-radius: 50%; background: #5b6675; flex: none; box-shadow: 0 0 0 3px #5b667522; }
+  .syncdot.live { background: var(--ok); box-shadow: 0 0 0 3px #3fb95022; animation: pulse 1.2s infinite; }
+  .syncdot.pending { background: var(--warn); box-shadow: 0 0 0 3px #d2992222; }
+  .syncdot.idle { background: #5b6675; }
+  @keyframes pulse { 50% { opacity: .45; } }
+  .syncphase .phase-name { font-family: var(--mono); color: var(--accent); }
+  .synclayers { display: grid; gap: 4px; }
+  .synclayers .layer { display: flex; justify-content: space-between; gap: 8px; color: var(--dim); }
+  .synclayers .layer b { color: var(--fg); font-weight: 600; font-family: var(--mono); font-size: 11.5px; }
+  .syncpending { margin-top: 8px; padding: 6px 8px; border-radius: 6px; background: var(--panel2); color: var(--warn); font-family: var(--mono); font-size: 11.5px; display: none; }
+  .syncpending.show { display: block; }
   .viewer { display: grid; gap: 16px; min-width: 0; }
   .stage { position: relative; background: #000; border-radius: 8px; overflow: hidden; }
   .stage canvas { display: block; width: 100%; max-width: 100%; height: auto; image-rendering: pixelated; }
@@ -183,6 +196,20 @@
       <h2>解析统计</h2>
       <div class="body"><div class="stats" id="stats"></div></div>
     </section>
+
+    <section>
+      <h2>同步分层状态 <span class="note" style="display:inline; border:0; padding:0; margin:0; font-size:11px">字流 → 标记 → 行锁 → 场锁 → 发布</span></h2>
+      <div class="body">
+        <div class="syncstate" id="syncState">
+          <div class="syncphase">
+            <span class="syncdot idle" id="syncDot"></span>
+            <span>当前边界状态：<span class="phase-name" id="syncPhase">idle</span></span>
+          </div>
+          <div class="synclayers" id="syncLayers"></div>
+          <div class="syncpending" id="syncPending"></div>
+        </div>
+      </div>
+    </section>
   </div>
 
   <div class="viewer">
@@ -230,6 +257,12 @@
 <script src="../shared/protocol.js"></script>
 <script src="../shared/frame-source.js"></script>
 <script src="../shared/signal-generator.js"></script>
+<script src="../shared/sync-catalog.js"></script>
+<script src="../shared/word-stream.js"></script>
+<script src="../shared/sync-marker.js"></script>
+<script src="../shared/line-lock.js"></script>
+<script src="../shared/field-lock.js"></script>
+<script src="../shared/frame-publisher.js"></script>
 <script src="../shared/parser.js"></script>
 <script src="./app.js"></script>
 </body>

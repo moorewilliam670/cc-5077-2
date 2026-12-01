@@ -124,9 +124,16 @@
     $('btnStart').disabled = true;
     $('btnPause').disabled = false;
     $('btnStep').disabled = false;
-    $('runState').textContent = '接收中… 共 ' + state.totalBytes + ' 字节，待推送 ' + state.queue.length + ' 个分包。';
+    $('runState').textContent = '接收中… 共 ' + state.totalBytes + ' 字节，待推送 ' + state.queue.length +
+      ' 个分包；同步分层：' + syncPhaseText() + '。';
     renderAll();
     scheduleTick();
+  }
+
+  function syncPhaseText() {
+    if (!state.parser || typeof state.parser.syncLayerStatus !== 'function') return '未启动';
+    const s = state.parser.syncLayerStatus();
+    return s.phase + (s.pending && s.pending.markerIncomplete ? '（同步字未收齐，保留未决）' : '');
   }
 
   function scheduleTick() {
@@ -164,8 +171,12 @@
         $('btnStart').disabled = false;
         $('btnPause').disabled = true;
         $('btnStep').disabled = true;
+        const counts = state.parser.getStats().anomalyCounts;
+        const errN = Object.keys(counts).filter(c => (PARSE.ANOMALY_INFO[c] || {}).severity === 'error')
+          .reduce((a, c) => a + counts[c], 0);
         $('runState').textContent = '接收完成：' + state.sentBytes + ' 字节，输出 ' +
-          state.parser.getFrames().length + ' 帧。';
+          state.parser.getFrames().length + ' 帧；同步分层终态 ' + syncPhaseText() +
+          (errN ? '；错误级异常 ' + errN + ' 条，见异常与判定。' : '；无错误级异常。');
       }
     }
     // 渲染成本随帧面积增长；高频回调下限制到约 8fps，避免界面刷新拖慢接收。
@@ -181,8 +192,10 @@
     stopTimer();
     $('btnStart').disabled = false;
     $('btnPause').disabled = true;
-    $('runState').textContent = '已暂停。已推送 ' + state.sentBytes + ' / ' + state.totalBytes + ' 字节，待推送 ' +
-      (state.queue.length - state.queuePos) + ' 个分包。';
+    $('runState').textContent = '已暂停（行场恢复状态保留）。已推送 ' + state.sentBytes + ' / ' +
+      state.totalBytes + ' 字节，待推送 ' + (state.queue.length - state.queuePos) +
+      ' 个分包；同步分层：' + syncPhaseText() + '。';
+    renderAll();
   }
 
   function step() {
@@ -198,7 +211,8 @@
     }
     state.sentBytes += pushed;
     if (state.queuePos >= state.queue.length) state.parser.flush();
-    $('runState').textContent = '单步：推送 ' + pushed + ' 字节，已输出 ' + state.parser.getFrames().length + ' 帧。';
+    $('runState').textContent = '单步回调：推送 ' + pushed + ' 字节，已输出 ' +
+      state.parser.getFrames().length + ' 帧；同步分层：' + syncPhaseText() + '。';
     renderAll();
   }
 
@@ -226,10 +240,90 @@
 
   function renderAll() {
     renderStats();
+    renderSyncState();
     renderScreen();
     renderTimeline();
     renderMarkers();
     renderAnomalies();
+  }
+
+  const SYNC_PHASE_LABEL = {
+    idle: '空闲',
+    'pending-marker': '同步字未收齐（保留未决）',
+    'marker-locked': '标记已锁定',
+    'line-open': '行锁定中（SAV 已开）',
+    'line-closed': '行已收（EAV）',
+    'field-accumulating': '场累积中',
+    'field-ready': '场待配对',
+  };
+
+  // 同步状态分层可见：字流残量 / 标记 / 行锁 / 场锁 / 发布各层契约状态，
+  // 并把行场标记与重建视频相关异常计数直接标在面板上（不伪报：全部来自解析器）。
+  function renderSyncState() {
+    const dot = $('syncDot');
+    const phaseEl = $('syncPhase');
+    const layersEl = $('syncLayers');
+    const pendingEl = $('syncPending');
+    if (!state.parser || typeof state.parser.syncLayerStatus !== 'function') {
+      dot.className = 'syncdot idle';
+      phaseEl.textContent = 'idle';
+      layersEl.innerHTML = '<div class="layer"><span>未启动接收</span><b>—</b></div>';
+      pendingEl.className = 'syncpending';
+      pendingEl.textContent = '';
+      return;
+    }
+    const s = state.parser.syncLayerStatus();
+    const running = state.running;
+    const pending = s.pending && s.pending.markerIncomplete;
+    dot.className = 'syncdot' + (running ? ' live' : pending ? ' pending' : '');
+    phaseEl.textContent = s.phase + '（' + (SYNC_PHASE_LABEL[s.phase] || s.phase) + '）';
+
+    const markerTxt = s.marker
+      ? ('SAV/EAV L' + s.marker.lineNo + ' F' + s.marker.fieldBit + ' x=' + s.marker.x0)
+      : '尚无已确认标记';
+    const lineTxt = s.line.lineOpen
+      ? ('行 L' + s.line.syncLineNo + ' F' + s.line.syncFieldBit + '，孤儿突发 ' + s.line.orphanBurst)
+      : (s.line.lastSync ? '最近标记 ' + (s.line.lastSync.tag === P.TAG.SAV ? 'SAV' : 'EAV') +
+         ' L' + s.line.lastSync.lineNo : '—');
+    const fieldTxt = s.field.currentSlot != null
+      ? ('槽' + s.field.currentSlot + ' 行 ' + s.field.currentLines + '，配对队列 ' + s.field.queueLength +
+         (s.field.queueSlots.length ? ' [' + s.field.queueSlots.join(',') + ']' : ''))
+      : ('队列 ' + s.field.queueLength);
+    const pubTxt = '已发布帧 ' + s.publisher.framesEmitted + ' / ticks ' + s.publisher.presentationTicks;
+
+    // 行场标记与重建视频相关异常（与异常表同一计数源）。
+    const counts = state.parser.getStats().anomalyCounts;
+    const markerCodes = ['invalid-fvh', 'fvh-field-mismatch', 'fvh-h-mismatch', 'misplaced-sav',
+      'misplaced-eav', 'line-number-mismatch', 'field-flag-mismatch', 'eav-without-sav',
+      'sav-before-eav', 'line-out-of-range', 'line-order-jump', 'duplicate-line', 'vbit-mismatch'];
+    const videoCodes = ['short-line', 'pixel-outside-active', 'blank-in-active',
+      'sample-position-gap', 'incomplete-field', 'missing-field', 'field-order-conflict',
+      'motion-ambiguity', 'pixel-count-mismatch', 'unknown-field'];
+    const markerBad = markerCodes.reduce((a, c) => a + (counts[c] || 0), 0);
+    const videoBad = videoCodes.reduce((a, c) => a + (counts[c] || 0), 0);
+    const badTxt = '行场标记异常 ' + markerBad + ' · 重建视频异常 ' + videoBad;
+
+    layersEl.innerHTML =
+      layerRow('WordStream 字流缓存', '残词 ' + s.pending.carryWords + ' / 残字节 ' + s.pending.byteRemain) +
+      layerRow('SyncMarker 标记识别', markerTxt) +
+      layerRow('LineLock 行锁定', lineTxt) +
+      layerRow('FieldLock 场锁定', fieldTxt) +
+      layerRow('FramePublisher 像素发布', pubTxt) +
+      layerRow('异常关联', badTxt, (markerBad + videoBad) > 0);
+
+    if (pending) {
+      pendingEl.className = 'syncpending show';
+      pendingEl.textContent = '未决：同步字未收齐（残词 ' + s.pending.carryWords +
+        '、残字节 ' + s.pending.byteRemain + '），保留待确认状态，不构成行/场边界。';
+    } else {
+      pendingEl.className = 'syncpending';
+      pendingEl.textContent = '';
+    }
+  }
+
+  function layerRow(name, value, bad) {
+    return '<div class="layer"><span>' + name + '</span><b' + (bad ? ' style="color:var(--err)"' : '') +
+      '>' + escapeHtml(String(value)) + '</b></div>';
   }
 
   function renderStats() {
