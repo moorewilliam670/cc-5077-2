@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>行场恢复 · 图形入口</title>
+<style>
+  :root { --bg:#0e1116; --panel:#161b22; --line:#2b3340; --fg:#e6edf3; --dim:#8b97a6; --accent:#4cc2ff; --mono:ui-monospace,Menlo,Consolas,monospace; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:15px/1.6 system-ui,-apple-system,"Segoe UI","Noto Sans SC",sans-serif; }
+  .wrap { max-width:860px; margin:0 auto; padding:36px 22px 80px; }
+  h1 { font-size:24px; margin:0 0 6px; }
+  .lead { color:var(--dim); margin:0 0 26px; }
+  .entry { display:block; text-decoration:none; background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:20px 22px; margin:0 0 14px; color:inherit; }
+  .entry:hover { border-color:var(--accent); }
+  .entry .t { font-size:17px; font-weight:600; margin-bottom:4px; }
+  .entry .d { color:var(--dim); font-size:14px; }
+  .entry code { color:var(--accent); }
+  h2 { font-size:15px; margin:30px 0 10px; color:var(--dim); text-transform:uppercase; letter-spacing:.05em; }
+  ol, ul { padding-left:20px; }
+  li { margin:5px 0; }
+  code { font-family:var(--mono); background:#1d232c; padding:1px 6px; border-radius:5px; font-size:13px; }
+  .note { border-left:3px solid #2b3340; padding:6px 0 6px 14px; color:var(--dim); margin:22px 0; }
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  @media (max-width:640px){ .grid { grid-template-columns:1fr; } }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:14px 16px; }
+  .card b { display:block; margin-bottom:3px; }
+  .card span { color:var(--dim); font-size:13px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>行场恢复</h1>
+  <p class="lead">从连续字流中识别同步标记，恢复行、场与有效图像区，重建帧序列并显示。</p>
+
+  <a class="entry" href="/app/index.html">
+    <div class="t">打开恢复面板 →</div>
+    <div class="d">可更改信号时序（格式、场序、帧数、分包、回调大小、截断），
+      注入异常后开始接收；结果区呈现逐行场标记、重建视频、呈现时间与异常判定。</div>
+  </a>
+
+  <h2>启动方式</h2>
+  <ol>
+    <li>在本仓库根目录运行 <code>npm start</code>，或 <code>node bin/serve.js</code>。</li>
+    <li>浏览器打开 <code>http://localhost:5173/</code> 即为恢复面板；本说明页在 <code>/docs/line-recovery.html</code>。</li>
+    <li>也可直接打开 <code>app/index.html</code>：页面零依赖、无需构建。</li>
+  </ol>
+
+  <h2>面板里能做什么</h2>
+  <div class="grid">
+    <div class="card"><b>更改信号时序</b><span>625/50、525/60、525/59.94、625/25 逐行；奇场/偶场先发；帧数、分包与每回调字数、可控截断、循环接收。</span></div>
+    <div class="card"><b>开始接收</b><span>按真实解析状态机逐回调推进；分包变化不改变像素结果，同步标记跨回调保留完整状态。</span></div>
+    <div class="card"><b>行场标记</b><span>逐行抽样显示显示行、真实行号、有效区六点采样与有效像素宽度占比；两场切换查看。</span></div>
+    <div class="card"><b>重建视频</b><span>实际解码画面与时间线；未收到行、异常行、未知场分别标记。</span></div>
+    <div class="card"><b>场序矛盾</b><span>保留 natural/swapped 两种配对，由运动边界决定交织或标为未知场，证据写入异常区。</span></div>
+    <div class="card"><b>异常注入</b><span>合法标记错位、行号错误、场标志错误、FVH 损坏、同步缺失、提前 EAV、场标志翻转、内容错帧。</span></div>
+  </div>
+
+  <div class="note">
+    异常位置（字序号、行号、采样序号）逐条显示在“异常与判定”区，不只统计同步字数量。
+    协议细节与判定算法见 <a href="line-recovery.md" style="color:var(--accent)">docs/line-recovery.md</a>。
+    命令行仅作辅助核对：<code>node bin/line-recovery.js gen|parse|dump-row|selftest</code>。
+  </div>
+</div>
+</body>
+</html>

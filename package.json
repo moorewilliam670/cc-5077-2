@@ -1,0 +1,15 @@
+{
+  "name": "broadcast-line-field-recovery",
+  "version": "1.0.0",
+  "private": true,
+  "description": "广播行场信号解析：同步标记识别、行/场/有效区恢复、场配对判定与重建视频面板",
+  "scripts": {
+    "start": "node bin/serve.js",
+    "test": "node test/run-tests.js",
+    "selftest": "node bin/line-recovery.js selftest",
+    "gen": "node bin/line-recovery.js gen",
+    "parse": "node bin/line-recovery.js parse"
+  },
+  "engines": { "node": ">=18" },
+  "license": "MIT"
+}
